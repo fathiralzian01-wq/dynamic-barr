@@ -20,6 +20,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -153,15 +154,23 @@ class MainActivity : Activity() {
             if (s == null) toast("Aktifkan akses notifikasi dulu")
             else s.show("Dynamic Bar", "Tes berhasil", null)
         }
+        button(root, "Tes panggilan berlangsung") {
+            val s = IslandService.instance
+            if (s == null) toast("Aktifkan akses notifikasi dulu")
+            else s.demoCall()
+        }
         button(root, "Tes telepon masuk") {
             val s = IslandService.instance
             if (s == null) toast("Aktifkan akses notifikasi dulu")
             else s.show("Budi", "Panggilan masuk", null, call = true, durationMs = 6000)
         }
 
-        sectionTitle(root, "Ukuran (geser, langsung terlihat)")
-        slider(root, "Panjang", "w", 120, 400, 280)
-        slider(root, "Tinggi", "h", 48, 120, 56)
+        sectionTitle(root, "Tampilan bar")
+        toggleRow(root, "Selalu tampil", "Bar kecil tetap ada di layar, melebar saat ada kejadian", "perm", true)
+        slider(root, "Panjang bar diam", "iw", 60, 200, 120)
+        slider(root, "Tinggi bar diam", "ih", 12, 60, 34)
+        slider(root, "Panjang saat melebar", "w", 120, 400, 280)
+        slider(root, "Tinggi saat melebar", "h", 28, 120, 56)
         slider(root, "Lengkungan sudut", "r", 0, 60, 28)
         slider(root, "Jarak dari atas layar", "y", 0, 80, 6)
         button(root, "Reset ukuran") {
@@ -175,6 +184,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshers.forEach { it() }
+        IslandService.instance?.refresh()
     }
 
     private fun themeSelector(root: LinearLayout, current: Int) {
@@ -280,6 +290,43 @@ class MainActivity : Activity() {
         root.addView(row)
     }
 
+    private fun toggleRow(root: LinearLayout, label: String, desc: String, key: String, def: Boolean) {
+        val prefs = getSharedPreferences("cfg", Context.MODE_PRIVATE)
+        val t = TextView(this).apply {
+            text = label
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(cText)
+        }
+        val d = TextView(this).apply {
+            text = desc
+            textSize = 13f
+            setTextColor(cSub)
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(t)
+            addView(d)
+        }
+        val sw = Switch(this).apply {
+            isChecked = prefs.getBoolean(key, def)
+            setOnCheckedChangeListener { _, c ->
+                prefs.edit().putBoolean(key, c).apply()
+                IslandService.instance?.refresh()
+            }
+        }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(cCard, 16)
+            layoutParams = rowParams()
+            addView(col)
+            addView(sw)
+        })
+    }
+
     private fun slider(root: LinearLayout, label: String, key: String, lo: Int, hi: Int, def: Int) {
         val prefs = getSharedPreferences("cfg", Context.MODE_PRIVATE)
         val cur = prefs.getInt(key, def).coerceIn(lo, hi)
@@ -298,7 +345,7 @@ class MainActivity : Activity() {
                     tv.text = "$label: $v dp"
                     if (fromUser) {
                         prefs.edit().putInt(key, v).apply()
-                        IslandService.instance?.show("Pratinjau", "$label $v dp", null, durationMs = 2500)
+                        IslandService.instance?.preview()
                     }
                 }
                 override fun onStartTrackingTouch(s: SeekBar) {}
