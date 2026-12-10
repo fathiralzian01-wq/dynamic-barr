@@ -11,6 +11,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Buat file resource
+        run: |
+          mkdir -p app/src/main/res/xml app/src/main/res/values
+          cat > app/src/main/res/xml/accessibility_config.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagDefault"
+              android:canRetrieveWindowContent="false"
+              android:description="@string/a11y_description"
+              android:notificationTimeout="100" />
+          EOF
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="a11y_description">Dynamic Bar memakai layanan ini hanya untuk menampilkan bar di atas status bar. Layanan ini tidak membaca isi layar dan tidak mengumpulkan data.</string>
+          </resources>
+          EOF
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
