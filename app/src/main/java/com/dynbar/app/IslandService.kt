@@ -49,6 +49,8 @@ class IslandService : NotificationListenerService() {
     private lateinit var sub: TextView
     private lateinit var btnDecline: TextView
     private lateinit var btnAccept: TextView
+    private lateinit var bg: GradientDrawable
+    private val prefs by lazy { getSharedPreferences("cfg", Context.MODE_PRIVATE) }
 
     private val handler = Handler(Looper.getMainLooper())
     private val hideRunnable = Runnable { hide() }
@@ -104,16 +106,13 @@ class IslandService : NotificationListenerService() {
     }
 
     private fun buildPill() {
+        bg = GradientDrawable().apply { setColor(Color.BLACK) }
         pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            minimumWidth = dp(150)
             elevation = dp(6).toFloat()
-            background = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                cornerRadius = dp(28).toFloat()
-            }
+            background = bg
             setOnClickListener { hide() }
         }
 
@@ -134,19 +133,17 @@ class IslandService : NotificationListenerService() {
             setTypeface(null, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(200)
         }
         sub = TextView(this).apply {
             setTextColor(Color.LTGRAY)
             textSize = 12f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(200)
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginStart = dp(10) }
             addView(title)
             addView(sub)
@@ -172,6 +169,23 @@ class IslandService : NotificationListenerService() {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = dp(8)
         }
+        applyConfig()
+    }
+
+    // Ukuran dibaca dari pengaturan di MainActivity (dalam dp)
+    private fun applyConfig() {
+        val screenW = resources.displayMetrics.widthPixels
+        val w = dp(prefs.getInt("w", 280)).coerceAtMost(screenW - dp(16))
+        val h = dp(prefs.getInt("h", 56))
+        params.width = w
+        params.y = dp(prefs.getInt("y", 8))
+        pill.minimumHeight = h
+        bg.cornerRadius = dp(prefs.getInt("r", 28)).toFloat()
+        val ic = (h - dp(16)).coerceIn(dp(24), dp(72))
+        icon.layoutParams = LinearLayout.LayoutParams(ic, ic)
+        val ts = (14 + (prefs.getInt("h", 56) - 56) / 10f).coerceIn(12f, 20f)
+        title.textSize = ts
+        sub.textSize = ts - 2
     }
 
     fun show(
@@ -187,6 +201,7 @@ class IslandService : NotificationListenerService() {
             handler.removeCallbacks(hideRunnable)
             hiding = false
             pill.animate().cancel()
+            applyConfig()
 
             title.text = t
             sub.text = s
