@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -14,6 +15,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,6 +26,15 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private val refreshers = mutableListOf<() -> Unit>()
+
+    // palet warna (diisi di onCreate sesuai tema)
+    private var dark = false
+    private var cBg = 0
+    private var cCard = 0
+    private var cText = 0
+    private var cSub = 0
+    private var cBtn = 0
+    private val cAccent = Color.parseColor("#0A84FF")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -61,25 +72,45 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ UI
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // tema: 0 = ikut sistem, 1 = terang, 2 = gelap
+        val mode = getSharedPreferences("ui", Context.MODE_PRIVATE).getInt("theme", 0)
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        dark = when (mode) { 1 -> false; 2 -> true; else -> systemDark }
+        if (dark) {
+            cBg = Color.parseColor("#000000"); cCard = Color.parseColor("#1C1C1E")
+            cText = Color.WHITE; cSub = Color.parseColor("#8E8E93"); cBtn = Color.parseColor("#3A3A3C")
+        } else {
+            cBg = Color.parseColor("#F2F2F7"); cCard = Color.WHITE
+            cText = Color.BLACK; cSub = Color.parseColor("#6D6D72"); cBtn = Color.parseColor("#1C1C1E")
+        }
+        window.statusBarColor = cBg
+        window.navigationBarColor = cBg
+        var flags = window.decorView.systemUiVisibility
+        val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        flags = if (dark) flags and light.inv() else flags or light
+        window.decorView.systemUiVisibility = flags
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(48), dp(20), dp(32))
-            setBackgroundColor(Color.parseColor("#F2F2F7"))
+            setBackgroundColor(cBg)
         }
 
         root.addView(TextView(this).apply {
             text = "Dynamic Bar"
             textSize = 30f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.BLACK)
+            setTextColor(cText)
         })
         root.addView(TextView(this).apply {
             text = "Berikan semua izin di bawah sampai bertanda ✓ hijau."
             textSize = 14f
-            setTextColor(Color.DKGRAY)
+            setTextColor(cSub)
             setPadding(0, dp(4), 0, dp(8))
         })
 
@@ -103,7 +134,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Izin abu-abu / tidak bisa digeser?"
             textSize = 13f
-            setTextColor(Color.parseColor("#0A84FF"))
+            setTextColor(cAccent)
             setPadding(dp(4), dp(12), 0, 0)
             setOnClickListener {
                 startActivity(
@@ -112,6 +143,9 @@ class MainActivity : Activity() {
                 toast("Titik tiga kanan atas → Izinkan setelan terbatas")
             }
         })
+
+        sectionTitle(root, "Tema")
+        themeSelector(root, mode)
 
         sectionTitle(root, "Coba")
         button(root, "Tes notifikasi") {
@@ -143,12 +177,38 @@ class MainActivity : Activity() {
         refreshers.forEach { it() }
     }
 
+    private fun themeSelector(root: LinearLayout, current: Int) {
+        val ui = getSharedPreferences("ui", Context.MODE_PRIVATE)
+        val labels = listOf("Otomatis", "Terang", "Gelap")
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(cCard, 14)
+            layoutParams = rowParams()
+        }
+        labels.forEachIndexed { i, l ->
+            row.addView(TextView(this).apply {
+                text = l
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(if (i == current) Color.WHITE else cText)
+                if (i == current) background = rounded(cAccent, 10)
+                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+                setOnClickListener {
+                    ui.edit().putInt("theme", i).apply()
+                    recreate()
+                }
+            })
+        }
+        root.addView(row)
+    }
+
     private fun sectionTitle(root: LinearLayout, label: String) {
         root.addView(TextView(this).apply {
             text = label
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.BLACK)
+            setTextColor(cText)
             setPadding(dp(4), dp(28), 0, dp(2))
         })
     }
@@ -159,7 +219,7 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = rounded(Color.parseColor("#1C1C1E"), 24)
+            background = rounded(cBtn, 24)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
             ).apply { topMargin = dp(10) }
@@ -182,12 +242,12 @@ class MainActivity : Activity() {
             text = label
             textSize = 16f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.BLACK)
+            setTextColor(cText)
         }
         val d = TextView(this).apply {
             text = desc
             textSize = 13f
-            setTextColor(Color.GRAY)
+            setTextColor(cSub)
         }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -201,7 +261,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded(Color.WHITE, 16)
+            background = rounded(cCard, 16)
             layoutParams = rowParams()
             setOnClickListener { action() }
             addView(badge)
@@ -226,7 +286,7 @@ class MainActivity : Activity() {
         val tv = TextView(this).apply {
             text = "$label: $cur dp"
             textSize = 14f
-            setTextColor(Color.DKGRAY)
+            setTextColor(cSub)
             setPadding(dp(4), dp(16), 0, 0)
         }
         val sb = SeekBar(this).apply {
