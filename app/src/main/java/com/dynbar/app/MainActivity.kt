@@ -2,6 +2,7 @@ package com.dynbar.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,7 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -23,7 +25,7 @@ class MainActivity : Activity() {
             setPadding(48, 96, 48, 48)
         }
         root.addView(TextView(this).apply {
-            text = "Dynamic Bar\n\nBerikan semua izin di bawah (urut 1-4), lalu coba tombol tes."
+            text = "Dynamic Bar\n\nLangkah 0: kalau tombol izin abu-abu, buka Info aplikasi → titik tiga kanan atas → Izinkan setelan terbatas. Lalu lakukan langkah 1-4."
             textSize = 16f
             setPadding(0, 0, 0, 32)
         })
@@ -35,6 +37,11 @@ class MainActivity : Activity() {
             })
         }
 
+        btn("0. Buka info aplikasi (Izinkan setelan terbatas)") {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
+        }
         btn("1. Izin tampil di atas aplikasi lain") {
             startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
@@ -63,7 +70,47 @@ class MainActivity : Activity() {
             else s.show("Budi", "Panggilan masuk", null, call = true, durationMs = 6000)
         }
 
+        root.addView(TextView(this).apply {
+            text = "\nUkuran Dynamic Bar (geser, hasilnya langsung terlihat)"
+            textSize = 16f
+        })
+        slider(root, "Panjang (lebar bar)", "w", 120, 400, 280)
+        slider(root, "Tinggi", "h", 48, 120, 56)
+        slider(root, "Lengkungan sudut", "r", 0, 60, 28)
+        slider(root, "Jarak dari atas layar", "y", 0, 80, 8)
+        btn("Reset ukuran ke awal") {
+            getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().clear().apply()
+            recreate()
+        }
+
         setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun slider(root: LinearLayout, label: String, key: String, lo: Int, hi: Int, def: Int) {
+        val prefs = getSharedPreferences("cfg", Context.MODE_PRIVATE)
+        val cur = prefs.getInt(key, def).coerceIn(lo, hi)
+        val tv = TextView(this).apply {
+            text = "$label: $cur dp"
+            setPadding(0, 32, 0, 0)
+        }
+        val sb = SeekBar(this).apply {
+            this.max = hi - lo
+            progress = cur - lo
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                    val v = p + lo
+                    tv.text = "$label: $v dp"
+                    if (fromUser) {
+                        prefs.edit().putInt(key, v).apply()
+                        IslandService.instance?.show("Pratinjau", "$label $v dp", null, durationMs = 2500)
+                    }
+                }
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) {}
+            })
+        }
+        root.addView(tv)
+        root.addView(sb)
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
