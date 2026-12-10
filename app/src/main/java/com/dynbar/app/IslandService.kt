@@ -110,7 +110,7 @@ class IslandService : NotificationListenerService() {
         pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             elevation = dp(6).toFloat()
             background = bg
             setOnClickListener { hide() }
@@ -163,11 +163,20 @@ class IslandService : NotificationListenerService() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(8)
+            y = dp(6)
+            // supaya bar bisa menutupi area kamera/status bar paling atas
+            if (Build.VERSION.SDK_INT >= 30) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
         applyConfig()
     }
@@ -178,7 +187,7 @@ class IslandService : NotificationListenerService() {
         val w = dp(prefs.getInt("w", 280)).coerceAtMost(screenW - dp(16))
         val h = dp(prefs.getInt("h", 56))
         params.width = w
-        params.y = dp(prefs.getInt("y", 8))
+        params.y = dp(prefs.getInt("y", 6))
         pill.minimumHeight = h
         bg.cornerRadius = dp(prefs.getInt("r", 28)).toFloat()
         val ic = (h - dp(16)).coerceIn(dp(24), dp(72))
