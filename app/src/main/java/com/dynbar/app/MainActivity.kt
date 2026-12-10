@@ -68,6 +68,13 @@ class MainActivity : Activity() {
         checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun a11yOk(): Boolean {
+        val flat = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: ""
+        return flat.contains("$packageName/") && flat.contains("BarAccessibilityService")
+    }
+
     private fun batteryOk() =
         (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
 
@@ -131,6 +138,10 @@ class MainActivity : Activity() {
         permRow(root, "Baterai tanpa batasan", "Agar tidak dimatikan sistem", { batteryOk() }) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+        permRow(root, "Aksesibilitas (untuk menutup jam & baterai)",
+            "Agar bar tampil di atas status bar. Aktifkan Dynamic Bar di daftar layanan.", { a11yOk() }) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
 
         root.addView(TextView(this).apply {
             text = "Izin abu-abu / tidak bisa digeser?"
@@ -183,7 +194,7 @@ class MainActivity : Activity() {
         toggleRow(root, "Ringer (hening / getar)", "Saat mode dering diganti", "f_ring", true)
         toggleRow(root, "Bluetooth", "Saat perangkat terhubung atau terputus", "f_bt", true)
         toggleRow(root, "Musik", "Judul lagu saat berganti", "f_music", true)
-        toggleRow(root, "Sembunyikan jam & baterai", "Saat telepon masuk, volume, dan hening, sisi kiri-kanan status bar ditutup", "cover", true)
+        toggleRow(root, "Sembunyikan jam & baterai", "Butuh izin Aksesibilitas. Saat telepon masuk, volume, dan hening, jam & baterai ditutup", "cover", true)
 
         sectionTitle(root, "Tampilan bar")
         toggleRow(root, "Selalu tampil", "Bar kecil tetap ada di layar, melebar saat ada kejadian", "perm", true)
