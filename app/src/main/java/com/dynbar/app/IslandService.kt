@@ -59,6 +59,8 @@ private class Spec(
     val icon: Drawable? = null,
     val glyph: String? = null,
     val glyphBg: Int? = null,
+    val badge: Drawable? = null,
+    val subAbove: Boolean = false,
     val titleColor: Int = Color.WHITE,
     val mode: Int = Mode.NONE,
     val level: Float = 0f,
@@ -155,6 +157,8 @@ class IslandService : NotificationListenerService() {
     private lateinit var content: LinearLayout
     private lateinit var icon: ImageView
     private lateinit var glyph: TextView
+    private lateinit var avatarBox: FrameLayout
+    private lateinit var badge: ImageView
     private lateinit var column: LinearLayout
     private lateinit var title: TextView
     private lateinit var sub: TextView
@@ -162,6 +166,9 @@ class IslandService : NotificationListenerService() {
     private lateinit var btnDecline: TextView
     private lateinit var btnAccept: TextView
     private lateinit var bg: GradientDrawable
+    private lateinit var cover: View
+    private lateinit var coverParams: WindowManager.LayoutParams
+    private var coverAdded = false
 
     private val prefs by lazy { getSharedPreferences("cfg", Context.MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
@@ -186,6 +193,7 @@ class IslandService : NotificationListenerService() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun perm() = prefs.getBoolean("perm", true)
+    private fun feat(k: String) = prefs.getBoolean("f_$k", true)
 
     private val backRunnable = Runnable { showBase() }
     private val removeRunnable = Runnable {
@@ -261,6 +269,34 @@ class IslandService : NotificationListenerService() {
             setTextColor(Color.WHITE)
             visibility = View.GONE
         }
+        badge = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            visibility = View.GONE
+        }
+        avatarBox = FrameLayout(this).apply {
+            visibility = View.GONE
+            addView(
+                icon,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                glyph,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(badge, FrameLayout.LayoutParams(dp(12), dp(12)).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+            })
+        }
         title = TextView(this).apply {
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
@@ -283,14 +319,13 @@ class IslandService : NotificationListenerService() {
         }
         indicator = Indicator(this).apply { visibility = View.GONE }
         btnDecline = circle("✕", "#FF3B30")
-        btnAccept = circle("✓", "#34C759")
+        btnAccept = circle("✓", "#0A84FF")
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), 0, dp(14), 0)
-            addView(icon)
-            addView(glyph)
+            addView(avatarBox)
             addView(column)
             addView(indicator)
             addView(btnDecline)
@@ -327,6 +362,33 @@ class IslandService : NotificationListenerService() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+
+        // lapisan hitam selebar layar untuk menutup jam & baterai saat bar melebar
+        cover = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            alpha = 0f
+        }
+        val sbId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val sbH = if (sbId > 0) resources.getDimensionPixelSize(sbId) else dp(28)
+        coverParams = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            sbH,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP
+            if (Build.VERSION.SDK_INT >= 30) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
     }
 
     // ---------------------------------------------------------------- ukuran & animasi
@@ -340,6 +402,13 @@ class IslandService : NotificationListenerService() {
         params.height = dp(prefs.getInt("ih", 34))
         params.y = dp(prefs.getInt("y", 6))
         pill.alpha = 0f
+        try {
+            if (!coverAdded) {
+                wm.addView(cover, coverParams)
+                coverAdded = true
+            }
+        } catch (e: Exception) {
+        }
         return try {
             wm.addView(pill, params)
             added = true
@@ -351,6 +420,10 @@ class IslandService : NotificationListenerService() {
 
     private fun removeWindow() {
         anim?.cancel()
+        if (coverAdded) {
+            try { wm.removeView(cover) } catch (e: Exception) {}
+            coverAdded = false
+        }
         if (added) {
             try { wm.removeView(pill) } catch (e: Exception) {}
             added = false
@@ -412,6 +485,10 @@ class IslandService : NotificationListenerService() {
         pill.animate().setStartDelay(0).setDuration(250)
             .alpha(if (s.idle && !perm()) 0f else 1f).start()
 
+        val wantCover = prefs.getBoolean("cover", true) &&
+            (s.tag == "incoming" || s.tag == "vol" || s.tag == "ring")
+        cover.animate().setStartDelay(0).setDuration(200).alpha(if (wantCover) 1f else 0f).start()
+
         animateTo(wPx, hPx)
     }
 
@@ -420,6 +497,14 @@ class IslandService : NotificationListenerService() {
         val two = hDp >= 46 && s.sub.isNotBlank()
 
         column.visibility = View.VISIBLE
+        column.removeAllViews()
+        if (s.subAbove) {
+            column.addView(sub)
+            column.addView(title)
+        } else {
+            column.addView(title)
+            column.addView(sub)
+        }
         title.text = if (!two && s.sub.isNotBlank()) "${s.title} · ${s.sub}" else s.title
         title.setTextColor(s.titleColor)
         val ts = if (hDp >= 46) (hDp * 0.26f).coerceIn(12f, 18f) else (hDp * 0.38f).coerceIn(10f, 16f)
@@ -431,13 +516,12 @@ class IslandService : NotificationListenerService() {
         val box = (dp(hDp) - dp(12)).coerceIn(dp(14), dp(64))
         if (s.icon != null) {
             icon.setImageDrawable(s.icon)
-            icon.layoutParams = LinearLayout.LayoutParams(box, box)
             icon.visibility = View.VISIBLE
             glyph.visibility = View.GONE
+            avatarBox.visibility = View.VISIBLE
         } else if (s.glyph != null) {
             glyph.text = s.glyph
             glyph.textSize = (box / d * 0.55f).coerceIn(9f, 26f)
-            glyph.layoutParams = LinearLayout.LayoutParams(box, box)
             glyph.background = if (s.glyphBg != null) {
                 GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -446,9 +530,22 @@ class IslandService : NotificationListenerService() {
             } else null
             glyph.visibility = View.VISIBLE
             icon.visibility = View.GONE
+            avatarBox.visibility = View.VISIBLE
         } else {
             icon.visibility = View.GONE
             glyph.visibility = View.GONE
+            avatarBox.visibility = View.GONE
+        }
+        avatarBox.layoutParams = LinearLayout.LayoutParams(box, box)
+        if (s.badge != null && avatarBox.visibility == View.VISIBLE) {
+            val bs = (box * 0.42f).toInt().coerceAtLeast(dp(10))
+            badge.setImageDrawable(s.badge)
+            badge.layoutParams = FrameLayout.LayoutParams(bs, bs).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+            }
+            badge.visibility = View.VISIBLE
+        } else {
+            badge.visibility = View.GONE
         }
 
         if (s.mode != Mode.NONE) {
@@ -504,17 +601,19 @@ class IslandService : NotificationListenerService() {
     )
 
     private fun callSpec(
-        name: String, text: String, avatar: Drawable?,
+        name: String, label: String, avatar: Drawable?, appBadge: Drawable?,
         onAccept: (() -> Unit)?, onDecline: (() -> Unit)?
     ): Spec {
         val initial = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
         return Spec(
             tag = "incoming",
             title = name,
-            sub = text,
+            sub = label,
+            subAbove = true,
             icon = avatar,
             glyph = if (avatar == null) initial else null,
             glyphBg = Color.parseColor("#636366"),
+            badge = appBadge,
             call = true,
             onAccept = onAccept,
             onDecline = onDecline
@@ -557,7 +656,7 @@ class IslandService : NotificationListenerService() {
         onAccept: (() -> Unit)? = null,
         onDecline: (() -> Unit)? = null
     ) {
-        val spec = if (call) callSpec(t, s, d, onAccept, onDecline)
+        val spec = if (call) callSpec(t, s, d, null, onAccept, onDecline)
         else Spec(tag = "evt", title = t, sub = s, icon = d)
         present(spec, durationMs)
     }
@@ -571,6 +670,14 @@ class IslandService : NotificationListenerService() {
             handler.removeCallbacks(removeRunnable)
             showBase()
         }
+    }
+
+    fun demoVolume() {
+        present(Spec(tag = "vol", title = "Volume", glyph = "🔉", mode = Mode.LEVEL, level = 0.6f), 2500)
+    }
+
+    fun demoRinger() {
+        present(Spec(tag = "ring", title = "Ringer", glyph = "🔕", mode = Mode.LEVEL, level = 0f), 2500)
     }
 
     fun demoCall() {
@@ -628,20 +735,34 @@ class IslandService : NotificationListenerService() {
                 ?: if (fallback) acts[0] else null
 
             if (answer != null) {
+                if (!feat("call")) return
                 // telepon masuk
                 callKey = sbn.key
                 callActive = false
                 handler.removeCallbacks(tick)
+                val appName = try {
+                    packageManager.getApplicationLabel(
+                        packageManager.getApplicationInfo(sbn.packageName, 0)
+                    ).toString()
+                } catch (e: Exception) { "" }
+                val kind = when {
+                    Regex("video", RegexOption.IGNORE_CASE).containsMatchIn(text) -> " Video"
+                    Regex("voice|suara|audio", RegexOption.IGNORE_CASE).containsMatchIn(text) -> " Audio"
+                    else -> ""
+                }
+                val appIcon = try { packageManager.getApplicationIcon(sbn.packageName) } catch (e: Exception) { null }
                 val spec = callSpec(
                     t.ifBlank { "Panggilan" },
-                    text.ifBlank { "Panggilan masuk" },
+                    appName.ifBlank { text.ifBlank { "Panggilan masuk" } } + kind,
                     avatarFor(sbn),
+                    appIcon,
                     { send(answer) },
                     { send(decline) }
                 )
                 incomingSpec = spec
                 present(spec, 0)
             } else if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0) {
+                if (!feat("active")) return
                 // panggilan berlangsung
                 val wasActive = callActive && callKey == sbn.key
                 callKey = sbn.key
@@ -668,6 +789,7 @@ class IslandService : NotificationListenerService() {
         ) return
         if (t.isBlank() && text.isBlank()) return
 
+        if (!feat("notif")) return
         val ci = n.contentIntent
         present(
             Spec(
@@ -695,6 +817,7 @@ class IslandService : NotificationListenerService() {
 
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            if (!feat("vol")) return
             if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -707,7 +830,7 @@ class IslandService : NotificationListenerService() {
                 else -> "🔊"
             }
             present(
-                Spec(tag = "vol", title = "Volume ${(frac * 100).toInt()}%", glyph = g,
+                Spec(tag = "vol", title = "Volume", glyph = g,
                     mode = Mode.LEVEL, level = frac),
                 1800
             )
@@ -716,24 +839,26 @@ class IslandService : NotificationListenerService() {
 
     private val ringerReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            when (i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)) {
-                AudioManager.RINGER_MODE_SILENT -> present(
-                    Spec(tag = "ring", title = "Hening", glyph = "🔕",
-                        titleColor = Color.parseColor("#FF453A")), 1800
-                )
-                AudioManager.RINGER_MODE_VIBRATE -> present(
-                    Spec(tag = "ring", title = "Getar", glyph = "📳"), 1800
-                )
-                AudioManager.RINGER_MODE_NORMAL -> present(
-                    Spec(tag = "ring", title = "Dering", glyph = "🔔"), 1800
-                )
+            if (!feat("ring")) return
+            val mode = i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)
+            val (g, lvl) = when (mode) {
+                AudioManager.RINGER_MODE_SILENT -> Pair("🔕", 0f)
+                AudioManager.RINGER_MODE_VIBRATE -> Pair("📳", 0.4f)
+                AudioManager.RINGER_MODE_NORMAL -> Pair("🔔", 1f)
+                else -> return
             }
+            present(
+                Spec(tag = "ring", title = "Ringer", glyph = g,
+                    mode = Mode.LEVEL, level = lvl),
+                1800
+            )
         }
     }
 
     private val btReceiver = object : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         override fun onReceive(c: Context, i: Intent) {
+            if (!feat("bt")) return
             val dev: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33)
                 i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
             else
@@ -768,7 +893,7 @@ class IslandService : NotificationListenerService() {
     }
 
     private fun showTrack(m: MediaMetadata?) {
-        if (m == null) return
+        if (m == null || !feat("music")) return
         val song = m.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         val artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
         if (song.isBlank()) return
