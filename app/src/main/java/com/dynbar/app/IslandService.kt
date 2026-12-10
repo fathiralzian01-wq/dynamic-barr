@@ -152,6 +152,7 @@ class IslandService : NotificationListenerService() {
     }
 
     private lateinit var wm: WindowManager
+    private lateinit var curWm: WindowManager
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var pill: FrameLayout
     private lateinit var content: LinearLayout
@@ -213,6 +214,7 @@ class IslandService : NotificationListenerService() {
         super.onCreate()
         instance = this
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        curWm = wm
         buildPill()
     }
 
@@ -397,20 +399,28 @@ class IslandService : NotificationListenerService() {
 
     private fun ensureAdded(): Boolean {
         if (added) return true
-        if (!Settings.canDrawOverlays(this)) return false
+        // Dengan layanan Aksesibilitas aktif, overlay digambar di ATAS status bar
+        // (jam & baterai bisa ditutup). Tanpa itu, pakai overlay biasa (di bawah ikon status bar).
+        val a11y = BarAccessibilityService.instance
+        if (a11y == null && !Settings.canDrawOverlays(this)) return false
+        curWm = a11y?.windowManager() ?: wm
+        val type = if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        params.type = type
+        coverParams.type = type
         params.width = minOf(dp(prefs.getInt("iw", 120)), screenW() - dp(8))
         params.height = dp(prefs.getInt("ih", 34))
         params.y = dp(prefs.getInt("y", 6))
         pill.alpha = 0f
         try {
             if (!coverAdded) {
-                wm.addView(cover, coverParams)
+                curWm.addView(cover, coverParams)
                 coverAdded = true
             }
         } catch (e: Exception) {
         }
         return try {
-            wm.addView(pill, params)
+            curWm.addView(pill, params)
             added = true
             true
         } catch (e: Exception) {
@@ -421,11 +431,11 @@ class IslandService : NotificationListenerService() {
     private fun removeWindow() {
         anim?.cancel()
         if (coverAdded) {
-            try { wm.removeView(cover) } catch (e: Exception) {}
+            try { curWm.removeView(cover) } catch (e: Exception) {}
             coverAdded = false
         }
         if (added) {
-            try { wm.removeView(pill) } catch (e: Exception) {}
+            try { curWm.removeView(pill) } catch (e: Exception) {}
             added = false
         }
     }
@@ -441,7 +451,7 @@ class IslandService : NotificationListenerService() {
             val f = it.animatedValue as Float
             params.width = (w0 + (wPx - w0) * f).toInt()
             params.height = (h0 + (hPx - h0) * f).toInt()
-            try { wm.updateViewLayout(pill, params) } catch (e: Exception) {}
+            try { curWm.updateViewLayout(pill, params) } catch (e: Exception) {}
         }
         a.start()
         anim = a
@@ -668,6 +678,14 @@ class IslandService : NotificationListenerService() {
     fun refresh() {
         handler.post {
             handler.removeCallbacks(removeRunnable)
+            showBase()
+        }
+    }
+
+    // dipanggil saat layanan Aksesibilitas aktif / nonaktif: pasang ulang jendela
+    fun rebuild() {
+        handler.post {
+            removeWindow()
             showBase()
         }
     }
