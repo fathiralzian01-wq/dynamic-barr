@@ -159,11 +159,31 @@ class MainActivity : Activity() {
             if (s == null) toast("Aktifkan akses notifikasi dulu")
             else s.demoCall()
         }
+        button(root, "Tes volume") {
+            val s = IslandService.instance
+            if (s == null) toast("Aktifkan akses notifikasi dulu")
+            else s.demoVolume()
+        }
+        button(root, "Tes mode hening") {
+            val s = IslandService.instance
+            if (s == null) toast("Aktifkan akses notifikasi dulu")
+            else s.demoRinger()
+        }
         button(root, "Tes telepon masuk") {
             val s = IslandService.instance
             if (s == null) toast("Aktifkan akses notifikasi dulu")
-            else s.show("Budi", "Panggilan masuk", null, call = true, durationMs = 6000)
+            else s.show("Budi", "WhatsApp Audio", null, call = true, durationMs = 6000)
         }
+
+        sectionTitle(root, "Fitur (aktif / nonaktif)")
+        toggleRow(root, "Notifikasi masuk", "Pesan dan notifikasi aplikasi", "f_notif", true)
+        toggleRow(root, "Telepon masuk", "Banner dengan tombol tolak dan terima", "f_call", true)
+        toggleRow(root, "Panggilan berlangsung", "Durasi dan gelombang suara", "f_active", true)
+        toggleRow(root, "Volume", "Indikator saat volume diubah", "f_vol", true)
+        toggleRow(root, "Ringer (hening / getar)", "Saat mode dering diganti", "f_ring", true)
+        toggleRow(root, "Bluetooth", "Saat perangkat terhubung atau terputus", "f_bt", true)
+        toggleRow(root, "Musik", "Judul lagu saat berganti", "f_music", true)
+        toggleRow(root, "Sembunyikan jam & baterai", "Saat telepon masuk, volume, dan hening, sisi kiri-kanan status bar ditutup", "cover", true)
 
         sectionTitle(root, "Tampilan bar")
         toggleRow(root, "Selalu tampil", "Bar kecil tetap ada di layar, melebar saat ada kejadian", "perm", true)
@@ -173,7 +193,7 @@ class MainActivity : Activity() {
         slider(root, "Tinggi saat melebar", "h", 28, 120, 56)
         slider(root, "Lengkungan sudut", "r", 0, 60, 28)
         slider(root, "Jarak dari atas layar", "y", 0, 80, 6)
-        button(root, "Reset ukuran") {
+        button(root, "Reset ukuran & fitur") {
             getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().clear().apply()
             recreate()
         }
