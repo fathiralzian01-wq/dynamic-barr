@@ -477,7 +477,12 @@ class IslandService : NotificationListenerService() {
                 val wide = prefs.getBoolean("cover", true) &&
                     (s.tag == "incoming" || s.tag == "vol" || s.tag == "ring")
                 wDp = if (wide) (screenW() / resources.displayMetrics.density).toInt() - 16 else ew
-                hDp = eh
+                // tinggi dibedakan: telepon masuk, volume/hening, dan lainnya
+                hDp = when (s.tag) {
+                    "incoming" -> if (prefs.contains("hc")) prefs.getInt("hc", eh) else eh
+                    "vol", "ring" -> if (prefs.contains("hv")) prefs.getInt("hv", eh) else eh
+                    else -> eh
+                }
             }
         }
         val wPx = minOf(dp(wDp), screenW() - dp(8))
@@ -676,8 +681,12 @@ class IslandService : NotificationListenerService() {
         present(spec, durationMs)
     }
 
-    fun preview() {
-        present(Spec(tag = "pre", title = "Pratinjau", sub = "Ukuran Dynamic Bar", glyph = "✨"), 2500)
+    fun preview(kind: String = "pre") {
+        when (kind) {
+            "vol" -> demoVolume()
+            "call" -> show("Budi", "Panggilan masuk", null, call = true, durationMs = 3000)
+            else -> present(Spec(tag = "pre", title = "Pratinjau", sub = "Ukuran Dynamic Bar", glyph = "✨"), 2500)
+        }
     }
 
     fun refresh() {
@@ -824,6 +833,14 @@ class IslandService : NotificationListenerService() {
             ),
             4000
         )
+
+        // Opsional: hapus notifikasi aslinya supaya popup bawaan HP tidak muncul ganda
+        if (prefs.getBoolean("autoclear", false)) {
+            val key = sbn.key
+            handler.postDelayed({
+                try { cancelNotification(key) } catch (e: Exception) {}
+            }, 150)
+        }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
