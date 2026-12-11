@@ -413,7 +413,7 @@ class IslandService : NotificationListenerService() {
         params.y = dp(prefs.getInt("y", 6))
         pill.alpha = 0f
         try {
-            if (!coverAdded) {
+            if (!coverAdded && prefs.getBoolean("strip", false)) {
                 curWm.addView(cover, coverParams)
                 coverAdded = true
             }
@@ -473,7 +473,12 @@ class IslandService : NotificationListenerService() {
                 wDp = (iw + ((ew - iw).coerceAtLeast(0) * 0.45f).toInt()).coerceAtLeast(150)
                 hDp = ih.coerceAtLeast(26)
             }
-            else -> { wDp = ew; hDp = eh }
+            else -> {
+                val wide = prefs.getBoolean("cover", true) &&
+                    (s.tag == "incoming" || s.tag == "vol" || s.tag == "ring")
+                wDp = if (wide) (screenW() / resources.displayMetrics.density).toInt() - 16 else ew
+                hDp = eh
+            }
         }
         val wPx = minOf(dp(wDp), screenW() - dp(8))
         val hPx = dp(hDp)
@@ -495,7 +500,7 @@ class IslandService : NotificationListenerService() {
         pill.animate().setStartDelay(0).setDuration(250)
             .alpha(if (s.idle && !perm()) 0f else 1f).start()
 
-        val wantCover = prefs.getBoolean("cover", true) &&
+        val wantCover = prefs.getBoolean("strip", false) &&
             (s.tag == "incoming" || s.tag == "vol" || s.tag == "ring")
         cover.animate().setStartDelay(0).setDuration(200).alpha(if (wantCover) 1f else 0f).start()
 
