@@ -189,6 +189,7 @@ class MainActivity : Activity() {
 
         sectionTitle(root, "Fitur (aktif / nonaktif)")
         toggleRow(root, "Notifikasi masuk", "Pesan dan notifikasi aplikasi", "f_notif", true)
+        toggleRow(root, "Tombol aksi di notifikasi", "Balas, Tandai sudah dibaca, Senyapkan, dll tampil di kartu bar. Balas butuh keyboard di overlay, bisa tidak berfungsi di sebagian HP.", "f_actions", true)
         toggleRow(root, "Hapus popup bawaan HP", "Notifikasi asli dihapus setelah tampil di bar, jadi tidak ganda. Tapi pesannya juga hilang dari bar notifikasi.", "autoclear", false)
         toggleRow(root, "Telepon masuk", "Banner dengan tombol tolak dan terima", "f_call", true)
         toggleRow(root, "Panggilan berlangsung", "Durasi dan gelombang suara", "f_active", true)
@@ -223,7 +224,8 @@ class MainActivity : Activity() {
         })
 
         sectionTitle(root, "Tampilan bar")
-        toggleRow(root, "Selalu tampil", "Bar kecil tetap ada di layar, melebar saat ada kejadian", "perm", true)
+        toggleRow(root, "Selalu tampil", "Bar kecil tetap ada di layar, melebar saat ada kejadian. Matikan untuk lebih hemat baterai.", "perm", true)
+        toggleRow(root, "Mode hemat baterai", "Animasi lebih sederhana dan gelombang suara lebih jarang digambar. Bar otomatis dimatikan saat layar mati.", "eco", true)
         slider(root, "Panjang bar diam", "iw", 60, 200, 120)
         slider(root, "Tinggi bar diam", "ih", 12, 60, 34)
         slider(root, "Panjang saat melebar", "w", 120, 400, 280)
