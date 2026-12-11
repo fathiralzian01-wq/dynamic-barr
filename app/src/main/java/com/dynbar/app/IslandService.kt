@@ -24,18 +24,23 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.view.animation.OvershootInterpolator
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -69,8 +74,11 @@ private class Spec(
     val idle: Boolean = false,
     val onAccept: (() -> Unit)? = null,
     val onDecline: (() -> Unit)? = null,
-    val onTap: (() -> Unit)? = null
+    val onTap: (() -> Unit)? = null,
+    val actions: List<ActionBtn> = emptyList()
 )
+
+private class ActionBtn(val label: String, val action: Notification.Action)
 
 private class Indicator(ctx: Context) : View(ctx) {
     private var mode = Mode.NONE
@@ -84,9 +92,12 @@ private class Indicator(ctx: Context) : View(ctx) {
         override fun run() {
             t += 0.35f
             invalidate()
-            postDelayed(this, 70)
+            postDelayed(this, if (eco) 140L else 70L)
         }
     }
+
+    // mode hemat: animasi gelombang lebih jarang digambar
+    var eco = true
 
     fun set(m: Int, l: Float) {
         mode = m
@@ -156,6 +167,12 @@ class IslandService : NotificationListenerService() {
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var pill: FrameLayout
     private lateinit var content: LinearLayout
+    private lateinit var body: LinearLayout
+    private lateinit var actionsRow: LinearLayout
+    private lateinit var replyRow: LinearLayout
+    private lateinit var replyField: EditText
+    private var replyAction: Notification.Action? = null
+    private var windowFocusable = false
     private lateinit var icon: ImageView
     private lateinit var glyph: TextView
     private lateinit var avatarBox: FrameLayout
@@ -186,6 +203,31 @@ class IslandService : NotificationListenerService() {
     private var activeTap: PendingIntent? = null
 
     private var registered = false
+    private var screenOn = true
+
+    // Layar mati -> lepas semua tampilan & timer (hemat baterai). Layar nyala -> pasang lagi.
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn = false
+                    handler.removeCallbacks(backRunnable)
+                    handler.removeCallbacks(removeRunnable)
+                    handler.removeCallbacks(tick)
+                    indicator.set(Mode.NONE, 0f)
+                    removeWindow()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn = true
+                    if (callActive) {
+                        handler.removeCallbacks(tick)
+                        handler.post(tick)
+                    }
+                    handler.post { showBase() }
+                }
+            }
+        }
+    }
     private var lastTrack: String? = null
     private val callbacks = HashMap<MediaController, MediaController.Callback>()
 
@@ -333,10 +375,78 @@ class IslandService : NotificationListenerService() {
             addView(btnDecline)
             addView(btnAccept)
         }
+        actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), dp(6))
+            visibility = View.GONE
+        }
+        replyField = EditText(this).apply {
+            hint = "Ketik balasan"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            maxLines = 1
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2C2C2E"))
+                cornerRadius = dp(18).toFloat()
+            }
+            setPadding(dp(14), dp(4), dp(14), dp(4))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                    sendReply()
+                    true
+                } else false
+            }
+        }
+        val replySend = TextView(this).apply {
+            text = "Kirim"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#F8B89C"))
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(8), 0)
+            setOnClickListener { sendReply() }
+        }
+        val replyCancel = TextView(this).apply {
+            text = "✕"
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(4), 0)
+            setOnClickListener { endReply() }
+        }
+        replyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), dp(6))
+            visibility = View.GONE
+            addView(replyField)
+            addView(replySend)
+            addView(replyCancel)
+        }
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                content,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+            addView(
+                actionsRow,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+            )
+            addView(
+                replyRow,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+            )
+        }
         pill = FrameLayout(this).apply {
             background = bg
             addView(
-                content,
+                body,
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                 )
@@ -445,8 +555,13 @@ class IslandService : NotificationListenerService() {
         val w0 = params.width
         val h0 = params.height
         val a = ValueAnimator.ofFloat(0f, 1f)
-        a.duration = 420
-        a.interpolator = OvershootInterpolator(1.1f)
+        if (prefs.getBoolean("eco", true)) {
+            a.duration = 240
+            a.interpolator = android.view.animation.DecelerateInterpolator()
+        } else {
+            a.duration = 420
+            a.interpolator = OvershootInterpolator(1.1f)
+        }
         a.addUpdateListener {
             val f = it.animatedValue as Float
             params.width = (w0 + (wPx - w0) * f).toInt()
@@ -476,12 +591,12 @@ class IslandService : NotificationListenerService() {
             else -> {
                 val wide = prefs.getBoolean("cover", true) &&
                     (s.tag == "incoming" || s.tag == "vol" || s.tag == "ring")
-                wDp = if (wide) (screenW() / resources.displayMetrics.density).toInt() - 16 else ew
+                wDp = if (wide) (screenW() / resources.displayMetrics.density).toInt() - 16 else if (s.actions.isNotEmpty()) maxOf(ew, 330) else ew
                 // tinggi dibedakan: telepon masuk, volume/hening, dan lainnya
                 hDp = when (s.tag) {
                     "incoming" -> if (prefs.contains("hc")) prefs.getInt("hc", eh) else eh
                     "vol", "ring" -> if (prefs.contains("hv")) prefs.getInt("hv", eh) else eh
-                    else -> eh
+                    else -> if (s.actions.isNotEmpty()) eh + 44 else eh
                 }
             }
         }
@@ -491,14 +606,19 @@ class IslandService : NotificationListenerService() {
         params.y = dp(prefs.getInt("y", 6))
         bg.cornerRadius = dp(prefs.getInt("r", 28)).toFloat()
 
-        content.animate().cancel()
+        body.animate().cancel()
+        if (windowFocusable) setWindowFocusable(false)
         if (s.idle) {
             for (i in 0 until content.childCount) content.getChildAt(i).visibility = View.GONE
-            content.alpha = 0f
+            actionsRow.visibility = View.GONE
+            replyRow.visibility = View.GONE
+            indicator.set(Mode.NONE, 0f)
+            body.alpha = 0f
         } else {
-            bind(s, hDp)
-            content.alpha = 0f
-            content.animate().setStartDelay(120).setDuration(220).alpha(1f).start()
+            indicator.eco = prefs.getBoolean("eco", true)
+            bind(s, if (s.actions.isNotEmpty()) hDp - 44 else hDp)
+            body.alpha = 0f
+            body.animate().setStartDelay(120).setDuration(220).alpha(1f).start()
         }
 
         pill.animate().cancel()
@@ -591,6 +711,96 @@ class IslandService : NotificationListenerService() {
         }
         btnAccept.setOnClickListener { s.onAccept?.invoke(); callHandled() }
         btnDecline.setOnClickListener { s.onDecline?.invoke(); callHandled() }
+
+        // tombol aksi notifikasi (Balas, Tandai sudah dibaca, Senyapkan, dll)
+        actionsRow.removeAllViews()
+        replyRow.visibility = View.GONE
+        if (s.actions.isEmpty()) {
+            actionsRow.visibility = View.GONE
+        } else {
+            for (b in s.actions) {
+                actionsRow.addView(TextView(this).apply {
+                    text = b.label
+                    textSize = 12.5f
+                    setTextColor(Color.parseColor("#F8B89C"))
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                    setOnClickListener { onAction(b) }
+                })
+            }
+            actionsRow.visibility = View.VISIBLE
+        }
+    }
+
+    private fun setWindowFocusable(on: Boolean) {
+        windowFocusable = on
+        params.flags = if (on) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        if (added) {
+            try { curWm.updateViewLayout(pill, params) } catch (e: Exception) {}
+        }
+    }
+
+    private fun onAction(b: ActionBtn) {
+        val act = b.action
+        val inputs = act.remoteInputs
+        if (inputs != null && inputs.isNotEmpty()) {
+            startReply(act)
+            return
+        }
+        try { act.actionIntent?.send() } catch (e: Exception) {}
+        handler.postDelayed({ showBase() }, 120)
+    }
+
+    private fun startReply(act: Notification.Action) {
+        handler.removeCallbacks(backRunnable)
+        replyAction = act
+        actionsRow.visibility = View.GONE
+        replyRow.visibility = View.VISIBLE
+        replyField.setText("")
+        setWindowFocusable(true)
+        replyField.requestFocus()
+        replyField.postDelayed({
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            if (!imm.showSoftInput(replyField, 0)) {
+                // keyboard tidak bisa muncul di overlay ini: buka percakapannya saja
+                val tap = tapAction
+                endReply()
+                tap?.invoke()
+            }
+        }, 300)
+    }
+
+    private fun endReply() {
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(replyField.windowToken, 0)
+        } catch (e: Exception) {}
+        replyAction = null
+        replyRow.visibility = View.GONE
+        setWindowFocusable(false)
+        showBase()
+    }
+
+    private fun sendReply() {
+        val text = replyField.text.toString().trim()
+        val act = replyAction
+        val inputs = act?.remoteInputs
+        if (text.isNotEmpty() && act != null && inputs != null) {
+            try {
+                val intent = Intent()
+                val results = Bundle()
+                for (r in inputs) results.putCharSequence(r.resultKey, text)
+                android.app.RemoteInput.addResultsToIntent(inputs, intent, results)
+                act.actionIntent?.send(this, 0, intent)
+            } catch (e: Exception) {}
+        }
+        endReply()
     }
 
     private fun callHandled() {
@@ -642,6 +852,7 @@ class IslandService : NotificationListenerService() {
 
     private fun showBase() {
         handler.removeCallbacks(backRunnable)
+        if (!screenOn) return
         if (!ensureAdded()) return
         val inc = incomingSpec
         when {
@@ -656,6 +867,7 @@ class IslandService : NotificationListenerService() {
 
     private fun present(spec: Spec, durationMs: Long) {
         handler.post {
+            if (!screenOn) return@post
             if (incomingSpec != null && spec !== incomingSpec) return@post
             handler.removeCallbacks(backRunnable)
             handler.removeCallbacks(removeRunnable)
@@ -823,15 +1035,21 @@ class IslandService : NotificationListenerService() {
 
         if (!feat("notif")) return
         val ci = n.contentIntent
+        val btns: List<ActionBtn> = if (feat("actions")) {
+            acts.filter { !it.title.isNullOrBlank() }
+                .take(3)
+                .map { ActionBtn(it.title.toString(), it) }
+        } else emptyList()
         present(
             Spec(
                 tag = "notif",
                 title = t.ifBlank { "Notifikasi" },
                 sub = text,
                 icon = iconFor(sbn),
-                onTap = { try { ci?.send() } catch (e: Exception) {} }
+                onTap = { try { ci?.send() } catch (e: Exception) {} },
+                actions = btns
             ),
-            4000
+            if (btns.isNotEmpty()) 8000 else 4000
         )
 
         // Opsional: hapus notifikasi aslinya supaya popup bawaan HP tidak muncul ganda
@@ -956,6 +1174,11 @@ class IslandService : NotificationListenerService() {
         if (registered) return
         registered = true
 
+        screenOn = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        val sf = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
         val vf = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         val rf = IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION)
         val bf = IntentFilter().apply {
@@ -963,10 +1186,12 @@ class IslandService : NotificationListenerService() {
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
         }
         if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenReceiver, sf, Context.RECEIVER_EXPORTED)
             registerReceiver(volumeReceiver, vf, Context.RECEIVER_EXPORTED)
             registerReceiver(ringerReceiver, rf, Context.RECEIVER_EXPORTED)
             registerReceiver(btReceiver, bf, Context.RECEIVER_EXPORTED)
         } else {
+            registerReceiver(screenReceiver, sf)
             registerReceiver(volumeReceiver, vf)
             registerReceiver(ringerReceiver, rf)
             registerReceiver(btReceiver, bf)
@@ -984,6 +1209,7 @@ class IslandService : NotificationListenerService() {
     private fun unregisterAll() {
         if (!registered) return
         registered = false
+        try { unregisterReceiver(screenReceiver) } catch (e: Exception) {}
         try { unregisterReceiver(volumeReceiver) } catch (e: Exception) {}
         try { unregisterReceiver(ringerReceiver) } catch (e: Exception) {}
         try { unregisterReceiver(btReceiver) } catch (e: Exception) {}
