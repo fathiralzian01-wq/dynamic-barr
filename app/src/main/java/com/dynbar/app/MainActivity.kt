@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -194,7 +195,31 @@ class MainActivity : Activity() {
         toggleRow(root, "Ringer (hening / getar)", "Saat mode dering diganti", "f_ring", true)
         toggleRow(root, "Bluetooth", "Saat perangkat terhubung atau terputus", "f_bt", true)
         toggleRow(root, "Musik", "Judul lagu saat berganti", "f_music", true)
-        toggleRow(root, "Sembunyikan jam & baterai", "Butuh izin Aksesibilitas. Saat telepon masuk, volume, dan hening, jam & baterai ditutup", "cover", true)
+        toggleRow(root, "Lebarkan penuh saat telepon / volume / hening", "Bar melebar hampir selebar layar sehingga jam & baterai tertutup (tanpa strip hitam). Butuh izin Aksesibilitas.", "cover", true)
+
+        sectionTitle(root, "Tampilan ganda (bawaan HP)")
+        root.addView(TextView(this).apply {
+            text = "Android tidak mengizinkan aplikasi memblokir banner bawaan HP. Matikan banner bawaannya lewat setelan notifikasi:"
+            textSize = 13f
+            setTextColor(cSub)
+            setPadding(dp(4), dp(8), dp(4), 0)
+        })
+        button(root, "Matikan banner bawaan panggilan") {
+            val pkg = try {
+                (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage
+            } catch (e: Exception) { null }
+            if (pkg == null) toast("Aplikasi Telepon tidak ditemukan")
+            else startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+            )
+        }
+        root.addView(TextView(this).apply {
+            text = "Di halaman itu pilih kategori \"Panggilan masuk\" lalu matikan opsi muncul di layar / pop-up (bukan mematikan seluruh notifikasi). Untuk notifikasi aplikasi lain (WhatsApp dll): Pengaturan → Notifikasi → pilih aplikasi → matikan notifikasi mengambang / pop-up."
+            textSize = 13f
+            setTextColor(cSub)
+            setPadding(dp(4), dp(8), dp(4), 0)
+        })
 
         sectionTitle(root, "Tampilan bar")
         toggleRow(root, "Selalu tampil", "Bar kecil tetap ada di layar, melebar saat ada kejadian", "perm", true)
