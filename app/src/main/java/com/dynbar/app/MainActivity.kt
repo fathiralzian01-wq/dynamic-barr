@@ -189,6 +189,7 @@ class MainActivity : Activity() {
 
         sectionTitle(root, "Fitur (aktif / nonaktif)")
         toggleRow(root, "Notifikasi masuk", "Pesan dan notifikasi aplikasi", "f_notif", true)
+        toggleRow(root, "Hapus popup bawaan HP", "Notifikasi asli dihapus setelah tampil di bar, jadi tidak ganda. Tapi pesannya juga hilang dari bar notifikasi.", "autoclear", false)
         toggleRow(root, "Telepon masuk", "Banner dengan tombol tolak dan terima", "f_call", true)
         toggleRow(root, "Panggilan berlangsung", "Durasi dan gelombang suara", "f_active", true)
         toggleRow(root, "Volume", "Indikator saat volume diubah", "f_vol", true)
@@ -226,7 +227,9 @@ class MainActivity : Activity() {
         slider(root, "Panjang bar diam", "iw", 60, 200, 120)
         slider(root, "Tinggi bar diam", "ih", 12, 60, 34)
         slider(root, "Panjang saat melebar", "w", 120, 400, 280)
-        slider(root, "Tinggi saat melebar", "h", 28, 120, 56)
+        slider(root, "Tinggi: notifikasi, musik, Bluetooth", "h", 28, 120, 56)
+        slider(root, "Tinggi: volume & hening", "hv", 28, 120, 56, "vol")
+        slider(root, "Tinggi: telepon masuk", "hc", 28, 120, 64, "call")
         slider(root, "Lengkungan sudut", "r", 0, 60, 28)
         slider(root, "Jarak dari atas layar", "y", 0, 80, 6)
         button(root, "Reset ukuran & fitur") {
@@ -383,7 +386,7 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun slider(root: LinearLayout, label: String, key: String, lo: Int, hi: Int, def: Int) {
+    private fun slider(root: LinearLayout, label: String, key: String, lo: Int, hi: Int, def: Int, kind: String = "pre") {
         val prefs = getSharedPreferences("cfg", Context.MODE_PRIVATE)
         val cur = prefs.getInt(key, def).coerceIn(lo, hi)
         val tv = TextView(this).apply {
@@ -401,7 +404,7 @@ class MainActivity : Activity() {
                     tv.text = "$label: $v dp"
                     if (fromUser) {
                         prefs.edit().putInt(key, v).apply()
-                        IslandService.instance?.preview()
+                        IslandService.instance?.preview(kind)
                     }
                 }
                 override fun onStartTrackingTouch(s: SeekBar) {}
